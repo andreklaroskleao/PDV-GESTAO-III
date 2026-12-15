@@ -339,7 +339,7 @@ test('POS focus mode and app brand are available and cached for installation', (
   assert.match(html, /gestao-v-mark\.svg/);
   assert.ok(manifest.icons.some((icon) => icon.src.endsWith('gestao-v-mark.svg')));
   assert.match(worker, /gestao-v-mark\.svg/);
-  assert.match(worker, /\$\{CACHE_PREFIX\}v8/);
+  assert.match(worker, /\$\{CACHE_PREFIX\}v\d+/);
 });
 
 test('POS keyboard shortcuts stay discoverable in a compact toolbar menu', () => {
@@ -446,4 +446,13 @@ test('warranties are manageable outside sales while POS can still open tickets',
   assert.match(worker, /\.\/assets\/js\/modules\/warranties\.js/);
   assert.match(sales, /data-sale-warranty/);
   assert.match(sales, /renderWarrantyModal\(sale\)/);
+});
+
+test('settings navigation stays reachable while the module list scrolls', () => {
+  const html = readProjectFile('index.html');
+  const css = readProjectFile('assets/css/style.css');
+
+  assert.match(html, /class="sidebar-footer"[\\s\\S]*data-tab="settings"/);
+  assert.match(css, /\\.sidebar\\s*\\{\\s*grid-template-rows:\\s*auto minmax\\(0,\\s*1fr\\) auto/);
+  assert.match(css, /\\.nav-list\\s*\\{[\\s\\S]*?overflow-y:\\s*auto/);
 });

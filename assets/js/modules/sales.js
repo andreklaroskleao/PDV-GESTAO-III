@@ -1,4 +1,5 @@
 import { escapeHtml, showToast, bindAsyncButton } from './ui.js';
+import { rankProductSearchResults } from '../services/product-search.js';
 
 export function createSalesModule(ctx) {
   const {
@@ -604,7 +605,7 @@ export function createSalesModule(ctx) {
     const resultsEl = tabEls.sales.querySelector('#sale-search-results');
     if (!resultsEl) return;
 
-    const term = String(searchTerm || '').trim().toLowerCase();
+    const term = String(searchTerm || '').trim();
 
     if (!term) {
       resultsEl.innerHTML = `
@@ -616,14 +617,7 @@ export function createSalesModule(ctx) {
       return;
     }
 
-    const results = getActiveProducts()
-      .filter((product) =>
-        [product.name, product.barcode, product.brand, product.supplier]
-          .join(' ')
-          .toLowerCase()
-          .includes(term)
-      )
-      .slice(0, 50);
+    const results = rankProductSearchResults(getActiveProducts(), term).slice(0, 50);
 
     resultsEl.innerHTML =
       results

@@ -9,6 +9,7 @@ import { toNumber } from '../assets/js/services/utils.js';
 import { buildSalesReportMetrics, getSaleNetTotal } from '../assets/js/modules/report-metrics.js';
 import { validateBackupObject } from '../assets/js/modules/backup.js';
 import { calculateSaleReturn } from '../assets/js/services/sales-return-math.js';
+import { rankProductSearchResults } from '../assets/js/services/product-search.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const toProjectPath = (relativePath) => path.resolve(projectRoot, relativePath);
@@ -77,6 +78,23 @@ test('HTML escaping protects global search results from stored markup', () => {
   assert.match(app, /Resultados para: "\$\{escapeHtml\(rawTerm\)\}"/);
   assert.match(app, /<strong>\$\{escapeHtml\(item\.label\)\}<\/strong>/);
   assert.match(app, /<span>\$\{escapeHtml\(item\.subtitle\)\}<\/span>/);
+});
+
+test('POS product search ranks names starting with the query above internal matches', () => {
+  const products = [
+    { id: 'font', name: 'FONTE ATX 220W' },
+    { id: 'keyboard', name: 'TECLADO NUMÉRICO' },
+    { id: 'mouse', name: 'Mouse Térmico' }
+  ];
+
+  assert.deepEqual(
+    rankProductSearchResults(products, 't').map((product) => product.id),
+    ['keyboard', 'mouse', 'font']
+  );
+  assert.deepEqual(
+    rankProductSearchResults(products, 'tec').map((product) => product.id),
+    ['keyboard']
+  );
 });
 
 test('locale-aware money parsing accepts comma, decimal point and grouped Brazilian currency', () => {

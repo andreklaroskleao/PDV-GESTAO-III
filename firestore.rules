@@ -1,0 +1,263 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userExists() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return userDoc().data;
+    }
+
+    function isActiveUser() {
+      return userExists()
+        && userData().active == true
+        && userData().deleted != true;
+    }
+
+    function isMaster() {
+      return isActiveUser() && userData().accessLevel == "master";
+    }
+
+    function isAdmin() {
+      return isActiveUser()
+        && (userData().accessLevel == "master" || userData().accessLevel == "admin");
+    }
+
+    function isManager() {
+      return isActiveUser()
+        && (
+          userData().accessLevel == "master" ||
+          userData().accessLevel == "admin" ||
+          userData().accessLevel == "manager"
+        );
+    }
+
+    function hasArea(area) {
+      return isActiveUser()
+        && (
+          userData().accessLevel == "master" ||
+          userData().accessLevel == "admin" ||
+          (userData().permissions is list && area in userData().permissions)
+        );
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function validUserWrite() {
+      return request.resource.data.fullName is string
+        && request.resource.data.username is string
+        && request.resource.data.email is string
+        && request.resource.data.role is string
+        && request.resource.data.accessLevel is string
+        && request.resource.data.permissions is list
+        && request.resource.data.active is bool
+        && request.resource.data.deleted is bool;
+    }
+
+    function validSaleTotals() {
+      return request.resource.data.subtotal is number
+        && request.resource.data.discount is number
+        && request.resource.data.total is number
+        && request.resource.data.subtotal >= 0
+        && request.resource.data.discount >= 0
+        && request.resource.data.discount <= request.resource.data.subtotal
+        && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discount;
+    }
+
+    match /users/{userId} {
+      allow read: if isAdmin() || isSelf(userId);
+
+      allow create: if validUserWrite() && (
+        (isMaster() && request.resource.data.accessLevel in ["master", "admin", "manager", "operator", "standard"])
+        || (isAdmin() && request.resource.data.accessLevel in ["admin", "manager", "operator", "standard"])
+      );
+
+      allow update: if validUserWrite() && (
+        isMaster()
+        || (
+          isAdmin()
+          && !isSelf(userId)
+          && resource.data.accessLevel != "master"
+          && request.resource.data.accessLevel in ["admin", "manager", "operator", "standard"]
+        )
+      );
+
+      allow delete: if isMaster();
+    }
+
+    match /products/{docId} {
+      allow read: if hasArea("products") || hasArea("sales") || hasArea("reports");
+      allow create: if hasArea("products");
+      allow update: if hasArea("products") || (
+        hasArea("sales")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["quantity", "updatedAt"])
+        && request.resource.data.quantity is number
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /sales/{docId} {
+      allow read: if hasArea("sales") || hasArea("cashier") || hasArea("reports") || hasArea("dashboard");
+      allow create: if hasArea("sales") && validSaleTotals();
+      allow update: if hasArea("sales") && validSaleTotals();
+      allow delete: if isAdmin();
+    }
+
+    match /sales_returns/{docId} {
+      allow read: if hasArea("sales") || hasArea("reports") || hasArea("dashboard");
+      allow create: if hasArea("sales")
+        && request.resource.data.saleId is string
+        && request.resource.data.refundAmount is number
+        && request.resource.data.refundAmount >= 0
+        && request.resource.data.refundMethod in ["Dinheiro", "Pix", "Cartão de Débito", "Cartão de Crédito", "Boleto", "Transferência"]
+        && request.resource.data.reason is string
+        && request.resource.data.items is list;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /warranty_cases/{docId} {
+      allow read: if hasArea("sales") || hasArea("clients") || hasArea("dashboard");
+      allow create: if hasArea("sales")
+        && request.resource.data.saleId is string
+        && request.resource.data.productId is string
+        && request.resource.data.issue is string
+        && request.resource.data.status == "Aberto";
+      allow update: if isMaster() || (hasArea("sales")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "resolvedAt", "updatedById", "updatedByName", "updatedAt"
+        ])
+        && request.resource.data.status in ["Aberto", "Em análise", "Aguardando fornecedor", "Aguardando cliente", "Resolvido", "Negado"]);
+      allow delete: if isAdmin();
+    }
+
+    match /coupons/{docId} {
+      allow read: if hasArea("coupons") || hasArea("sales");
+      allow create: if hasArea("coupons");
+      allow update: if hasArea("coupons") || (
+        hasArea("sales")
+        && resource.data.active == true
+        && resource.data.deleted != true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount", "updatedAt"])
+        && request.resource.data.usageCount == resource.data.usageCount + 1
+        && (resource.data.usageLimit == 0 || request.resource.data.usageCount <= resource.data.usageLimit)
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /deliveries/{docId} {
+      allow read: if hasArea("deliveries") || hasArea("dashboard");
+      allow create: if hasArea("deliveries");
+      allow update: if hasArea("deliveries");
+      allow delete: if isAdmin();
+    }
+
+    match /clients/{docId} {
+      allow read: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
+      allow create: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
+      allow update: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
+      allow delete: if isAdmin();
+    }
+
+    match /suppliers/{docId} {
+      allow read: if hasArea("suppliers") || hasArea("products") || hasArea("purchases") || hasArea("payables");
+      allow create: if hasArea("suppliers");
+      allow update: if hasArea("suppliers");
+      allow delete: if isAdmin();
+    }
+
+    match /purchase_orders/{docId} {
+      allow read: if hasArea("purchases") || hasArea("payables") || hasArea("dashboard");
+      allow create: if hasArea("purchases");
+      allow update: if hasArea("purchases");
+      allow delete: if isAdmin();
+    }
+
+    match /purchases/{docId} {
+      allow read: if hasArea("purchases") || hasArea("payables") || hasArea("dashboard");
+      allow create: if hasArea("purchases");
+      allow update: if hasArea("purchases");
+      allow delete: if isAdmin();
+    }
+
+    match /accounts_payable/{docId} {
+      allow read: if hasArea("payables") || hasArea("purchases") || hasArea("dashboard");
+      allow create: if hasArea("payables") || hasArea("purchases");
+      allow update: if hasArea("payables") || hasArea("purchases");
+      allow delete: if isAdmin();
+    }
+
+    match /accounts_receivable/{docId} {
+      allow read: if hasArea("clients") || hasArea("sales") || hasArea("dashboard");
+      allow create: if hasArea("clients") || hasArea("sales");
+      allow update: if hasArea("clients") || hasArea("sales");
+      allow delete: if isAdmin();
+    }
+
+    match /inventory_movements/{docId} {
+      allow read: if hasArea("products") || hasArea("reports") || hasArea("sales");
+      allow create: if hasArea("products") || hasArea("purchases") || hasArea("sales");
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /cash_sessions/{docId} {
+      allow read: if hasArea("cashier") || hasArea("settings") || hasArea("dashboard") || hasArea("sales");
+      allow create: if hasArea("cashier") || hasArea("settings") || hasArea("sales");
+      allow update: if hasArea("cashier") || hasArea("settings") || hasArea("sales");
+      allow delete: if isAdmin();
+    }
+
+    match /system_state/{docId} {
+      allow read: if docId.matches('cash_session_control(_[a-zA-Z0-9_-]+)?')
+        && (hasArea("cashier") || hasArea("sales") || hasArea("settings"));
+      allow create, update: if docId.matches('cash_session_control(_[a-zA-Z0-9_-]+)?')
+        && (hasArea("cashier") || hasArea("sales") || hasArea("settings"));
+      allow delete: if false;
+    }
+
+    match /audit_logs/{docId} {
+      allow read: if hasArea("settings") || isAdmin();
+      allow create: if isActiveUser();
+      allow update: if false;
+      allow delete: if isMaster();
+    }
+
+    match /settings/{docId} {
+      allow read: if isActiveUser();
+      allow create: if hasArea("settings") || isAdmin();
+      allow update: if hasArea("settings") || isAdmin();
+      allow delete: if isMaster();
+    }
+
+    match /notifications/{docId} {
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser();
+
+      allow update: if isActiveUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status",
+          "readBy"
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

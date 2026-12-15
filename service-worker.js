@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'gestao-iii-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v8`;
+const CACHE_NAME = `${CACHE_PREFIX}v9`;
 
 const CACHEABLE_EXTENSIONS = /\.(?:css|html|ico|js|png|svg|webmanifest|woff2?)$/i;
 const VENDOR_HOSTS = new Set([

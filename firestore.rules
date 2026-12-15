@@ -76,6 +76,60 @@ service cloud.firestore {
         && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discount;
     }
 
+    function validServiceOrderData(data) {
+      return data.customerId is string
+        && data.customerName is string
+        && data.customerName.size() > 0
+        && data.customerName.size() <= 160
+        && data.customerPhone is string
+        && data.customerPhone.size() <= 40
+        && data.branch in ["informatica", "celulares", "impressoras", "refrigeracao", "eletrodomesticos", "automotiva", "outros"]
+        && data.branchLabel is string
+        && data.branchLabel.size() <= 100
+        && data.deviceType is string
+        && data.deviceType.size() > 0
+        && data.deviceType.size() <= 120
+        && data.brand is string
+        && data.brand.size() <= 100
+        && data.model is string
+        && data.model.size() <= 120
+        && data.serialNumber is string
+        && data.serialNumber.size() <= 120
+        && data.accessories is string
+        && data.accessories.size() <= 240
+        && data.reportedProblem is string
+        && data.reportedProblem.size() > 0
+        && data.reportedProblem.size() <= 2000
+        && data.initialCondition is string
+        && data.initialCondition.size() <= 1200
+        && data.diagnosis is string
+        && data.diagnosis.size() <= 2000
+        && data.servicePerformed is string
+        && data.servicePerformed.size() <= 2000
+        && data.partsUsed is string
+        && data.partsUsed.size() <= 1200
+        && data.estimateAmount is number
+        && data.estimateAmount >= 0
+        && data.finalAmount is number
+        && data.finalAmount >= 0
+        && data.expectedDate is string
+        && data.technicianName is string
+        && data.technicianName.size() <= 120
+        && data.status in [
+          "Recebida",
+          "Em diagnóstico",
+          "Aguardando aprovação",
+          "Aguardando peça",
+          "Em execução",
+          "Pronta",
+          "Entregue",
+          "Cancelada"
+        ]
+        && data.priority in ["Normal", "Alta", "Urgente"]
+        && data.history is list
+        && data.history.size() <= 100;
+    }
+
     match /users/{userId} {
       allow read: if isAdmin() || isSelf(userId);
 
@@ -143,6 +197,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /service_orders/{docId} {
+      allow read: if hasArea("service_orders");
+      allow create: if hasArea("service_orders") && validServiceOrderData(request.resource.data);
+      allow update: if hasArea("service_orders")
+        && validServiceOrderData(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "customerId", "customerName", "customerPhone", "branch", "branchLabel",
+          "deviceType", "brand", "model", "serialNumber", "accessories",
+          "reportedProblem", "initialCondition", "diagnosis", "servicePerformed",
+          "partsUsed", "estimateAmount", "finalAmount", "expectedDate",
+          "technicianName", "priority", "status", "history", "updatedAt"
+        ]);
+      allow delete: if false;
+    }
+
     match /coupons/{docId} {
       allow read: if hasArea("coupons") || hasArea("sales");
       allow create: if hasArea("coupons");
@@ -165,7 +234,7 @@ service cloud.firestore {
     }
 
     match /clients/{docId} {
-      allow read: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
+      allow read: if hasArea("clients") || hasArea("sales") || hasArea("deliveries") || hasArea("service_orders");
       allow create: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
       allow update: if hasArea("clients") || hasArea("sales") || hasArea("deliveries");
       allow delete: if isAdmin();

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'gestao-iii-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v11`;
+const CACHE_NAME = `${CACHE_PREFIX}v12`;
 
 const CACHEABLE_EXTENSIONS = /\.(?:css|html|ico|js|png|svg|webmanifest|woff2?)$/i;
 const VENDOR_HOSTS = new Set([
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './assets/js/services/utils.js',
   './assets/js/modules/accounts.js',
   './assets/js/modules/warranties.js',
+  './assets/js/modules/service-orders.js',
   './assets/js/modules/audit.js',
   './assets/js/modules/backup.js',
   './assets/js/modules/cashier.js',

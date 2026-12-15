@@ -3631,3 +3631,38 @@ body.pos-focus-mode #tab-sales .sale-pos-brand .brand-mark { width: 32px; height
   .product-bulk-category { grid-template-columns: minmax(0, 1fr); }
   #tab-settings .settings-module-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.service-orders-enable-setting {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.service-orders-enable-setting > span { display: grid; gap: 4px; }
+.service-orders-enable-setting input { width: 20px; height: 20px; accent-color: var(--primary); }
+#service-orders-branch-custom-wrap[hidden] { display: none !important; }
+.service-orders-heading { align-items: flex-start; }
+.service-orders-filters { flex-wrap: wrap; align-items: center; }
+.service-orders-filters input { flex: 1 1 260px; }
+.service-order-modal { width: min(96vw, 980px); max-width: min(96vw, 980px); }
+.service-order-modal textarea { min-height: 76px; }
+.service-order-history { display: grid; gap: 10px; margin: 10px 0 0; padding-left: 22px; }
+.service-order-history li { padding-left: 4px; }
+.service-order-history li > span,
+.service-order-history li > small { display: block; margin-top: 3px; color: var(--muted); }
+.service-order-status { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.service-order-status.status-pronta { color: var(--success, #13a879); }
+.service-order-status.status-cancelada { color: var(--danger, #dc4c4c); }
+#tab-service-orders .table-wrap { max-height: min(65vh, 720px); overflow: auto; }
+#tab-service-orders .table-wrap table { min-width: 1040px; }
+#tab-service-orders .table-wrap td { vertical-align: middle; }
+
+@media (max-width: 700px) {
+  .service-orders-heading { display: grid; }
+  .service-orders-heading .btn { width: 100%; }
+  .service-order-modal { width: min(96vw, 560px); }
+}

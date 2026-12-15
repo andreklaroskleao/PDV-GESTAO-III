@@ -26,6 +26,7 @@ import { createPurchasesModule } from './modules/purchases.js';
 import { createCashierModule } from './modules/cashier.js';
 import { createAccountsModule } from './modules/accounts.js';
 import { createWarrantiesModule } from './modules/warranties.js';
+import { createServiceOrdersModule } from './modules/service-orders.js';
 import { createNotificationsModule } from './modules/notifications.js';
 
 import {
@@ -52,7 +53,7 @@ import {
   updateProductsBulk,
   createSaleReturnAtomically,
   listCollection,
-  subscribeCollection
+  subscribeCollection as subscribeCollectionRaw
 } from './services/db.js';
 
 import {
@@ -94,6 +95,7 @@ const tabEls = {
   cashier: document.getElementById('tab-cashier'),
   sales: document.getElementById('tab-sales'),
   warranties: document.getElementById('tab-warranties'),
+  service_orders: document.getElementById('tab-service-orders'),
   coupons: document.getElementById('tab-coupons'),
   products: document.getElementById('tab-products'),
   reports: document.getElementById('tab-reports'),
@@ -114,6 +116,7 @@ const state = {
   sales: [],
   salesReturns: [],
   warrantyCases: [],
+  serviceOrders: [],
   coupons: [],
   deliveries: [],
   clients: [],
@@ -144,6 +147,9 @@ const state = {
     operatorDiscountLimit: 0,
     accentTheme: 'blue',
     warrantyText: 'Garantia conforme política interna da loja.',
+    serviceOrdersEnabled: false,
+    serviceOrdersBranch: 'informatica',
+    serviceOrdersBranchCustom: '',
     thermalWidth: '80mm',
     thermalCompactMode: false,
     thermalAutoPrint: false
@@ -152,6 +158,44 @@ const state = {
 
 const SIDEBAR_STORAGE_KEY = 'gestao-sidebar-collapsed';
 let authBootstrapped = false;
+
+const COLLECTION_READ_AREAS = {
+  products: ['products', 'sales', 'reports'],
+  sales: ['sales', 'cashier', 'reports', 'dashboard'],
+  sales_returns: ['sales', 'reports', 'dashboard'],
+  warranty_cases: ['warranties', 'sales', 'clients', 'dashboard'],
+  coupons: ['coupons', 'sales'],
+  deliveries: ['deliveries', 'dashboard'],
+  clients: ['clients', 'sales', 'deliveries', 'service_orders'],
+  suppliers: ['suppliers', 'products', 'purchases', 'payables'],
+  purchase_orders: ['purchases', 'payables', 'dashboard'],
+  purchases: ['purchases', 'payables', 'dashboard'],
+  accounts_payable: ['payables', 'purchases', 'dashboard'],
+  accounts_receivable: ['clients', 'sales', 'dashboard'],
+  inventory_movements: ['products', 'reports', 'sales'],
+  cash_sessions: ['cashier', 'settings', 'dashboard', 'sales'],
+  system_state: ['cashier', 'sales', 'settings'],
+  service_orders: ['service_orders']
+};
+
+function subscribeCollection(collectionName, constraints, callback) {
+  if (collectionName === 'settings' || collectionName === 'notifications') {
+    return subscribeCollectionRaw(collectionName, constraints, callback);
+  }
+  if (collectionName === 'users') {
+    if (!['master', 'admin'].includes(String(state.currentUser?.accessLevel || ''))) return () => {};
+  } else if (collectionName === 'audit_logs') {
+    if (!hasPermission(state.currentUser, 'settings')
+      && !['master', 'admin'].includes(String(state.currentUser?.accessLevel || ''))) return () => {};
+  } else {
+    const areas = COLLECTION_READ_AREAS[collectionName] || [];
+    const allowed = areas.some((area) => area === 'service_orders'
+      ? hasServiceOrdersPermission(state.currentUser)
+      : hasPermission(state.currentUser, area));
+    if (!allowed) return () => {};
+  }
+  return subscribeCollectionRaw(collectionName, constraints, callback);
+}
 
 function isMobileViewport() {
   return window.matchMedia('(max-width: 920px)').matches;
@@ -350,6 +394,19 @@ const warrantiesModule = createWarrantiesModule({
   auditModule
 });
 
+const serviceOrdersModule = createServiceOrdersModule({
+  state,
+  tabEls,
+  refs,
+  createDoc,
+  updateByPath,
+  formatDateTime,
+  currency,
+  toNumber,
+  hasPermission: hasServiceOrdersPermission,
+  auditModule
+});
+
 const couponsModule = createCouponsModule({
   state,
   tabEls,
@@ -420,6 +477,7 @@ const settingsModule = createSettingsModule({
   auditModule,
   cashierModule,
   navigateTo: activateTab,
+  onServiceOrdersSettingsChanged: refreshServiceOrdersAvailability,
   backupModule,
   printModule,
   excelModule,
@@ -454,7 +512,7 @@ function setScreen(isAuthenticated) {
 }
 
 function activateTab(tab) {
-  if (!tabEls[tab]) tab = 'dashboard';
+  if (!tabEls[tab] || !hasTabAccess(tab)) tab = 'dashboard';
   state.activeTab = tab;
   document.body.classList.toggle('pos-workspace', tab === 'sales');
 
@@ -473,6 +531,7 @@ function activateTab(tab) {
     cashier: 'Caixa',
     sales: 'Vendas',
     warranties: 'Garantias',
+    service_orders: 'Ordens de serviço',
     coupons: 'Cupons',
     products: 'Produtos',
     reports: 'Relatórios',
@@ -492,6 +551,8 @@ function activateTab(tab) {
 }
 
 function hasTabAccess(tab) {
+  if (tab === 'service_orders' && state.settings?.serviceOrdersEnabled !== true) return false;
+  if (tab === 'service_orders' && hasServiceOrdersPermission(state.currentUser)) return true;
   if (tab === 'cashier') {
     return ['cashier', 'sales', 'settings'].some((area) => hasPermission(state.currentUser, area));
   }
@@ -548,6 +609,45 @@ function renderWarranties() {
   hasPermission(state.currentUser, 'warranties')
     ? warrantiesModule.render()
     : renderBlockedPanel('warranties');
+}
+
+function renderServiceOrders() {
+  if (state.settings?.serviceOrdersEnabled !== true) {
+    if (tabEls.service_orders) tabEls.service_orders.innerHTML = '';
+    return;
+  }
+  hasServiceOrdersPermission(state.currentUser)
+    ? serviceOrdersModule.render()
+    : renderBlockedPanel('service_orders');
+}
+
+function hasServiceOrdersPermission(user) {
+  if (!user || user.active === false || user.deleted === true) return false;
+  return ['master', 'admin'].includes(String(user?.accessLevel || ''))
+    || hasPermission(user, 'service_orders');
+}
+
+let serviceOrdersUnsubscribe = null;
+
+function refreshServiceOrdersAvailability() {
+  refreshNavigationPermissions();
+  const shouldSubscribe = hasServiceOrdersPermission(state.currentUser);
+
+  if (!shouldSubscribe) {
+    serviceOrdersUnsubscribe?.();
+    serviceOrdersUnsubscribe = null;
+    state.serviceOrders = [];
+    renderServiceOrders();
+    return;
+  }
+
+  if (!serviceOrdersUnsubscribe) {
+    serviceOrdersUnsubscribe = subscribeCollection('service_orders', [orderBy('createdAt', 'desc')], (rows) => {
+      state.serviceOrders = rows;
+      renderServiceOrders();
+    });
+  }
+  renderServiceOrders();
 }
 
 function renderCoupons() {
@@ -610,6 +710,7 @@ function renderActiveTab() {
     cashier: renderCashier,
     sales: renderSales,
     warranties: renderWarranties,
+    service_orders: renderServiceOrders,
     coupons: renderCoupons,
     products: renderProducts,
     reports: renderReports,
@@ -629,6 +730,7 @@ function renderApp() {
   renderProducts();
   renderSales();
   renderWarranties();
+  renderServiceOrders();
   renderReports();
   renderDeliveries();
   renderClients();
@@ -648,6 +750,8 @@ function renderApp() {
 }
 
 function unsubscribeAll() {
+  serviceOrdersUnsubscribe?.();
+  serviceOrdersUnsubscribe = null;
   state.unsubscribe.forEach((unsubscribe) => {
     try {
       unsubscribe();
@@ -668,6 +772,7 @@ function resetAppState() {
   state.sales = [];
   state.salesReturns = [];
   state.warrantyCases = [];
+  state.serviceOrders = [];
   state.coupons = [];
   state.deliveries = [];
   state.clients = [];
@@ -689,6 +794,12 @@ function resetAppState() {
   state.editingSupplierId = null;
   state.editingPayableId = null;
   state.editingPurchaseId = null;
+  state.settings = {
+    ...state.settings,
+    serviceOrdersEnabled: false,
+    serviceOrdersBranch: 'informatica',
+    serviceOrdersBranchCustom: ''
+  };
 
   document.body.classList.remove('sidebar-open');
 
@@ -742,6 +853,7 @@ function bootstrapData() {
     state.users = rows;
     refreshCurrentUserFromRows(rows);
     refreshNavigationPermissions();
+    refreshServiceOrdersAvailability();
     renderUsers();
     renderDashboard();
     renderActiveTab();
@@ -815,6 +927,7 @@ function bootstrapData() {
 
     renderSettings();
     renderDashboard();
+    refreshServiceOrdersAvailability();
 
     try {
       notificationsModule.generateSystemNotifications?.();
@@ -1176,7 +1289,7 @@ els.nav?.addEventListener('click', (event) => {
 
   const tab = btn.dataset.tab;
 
-  if (!hasPermission(state.currentUser, tab)) {
+  if (!hasTabAccess(tab)) {
     showToast('Acesso não permitido.', 'error');
     return;
   }

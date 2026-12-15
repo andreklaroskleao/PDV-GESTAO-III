@@ -39,6 +39,7 @@ const MODULE_OPTIONS = [
   'dashboard',
   'cashier',
   'sales',
+  'service_orders',
   'coupons',
   'products',
   'reports',

@@ -10,6 +10,7 @@ import { buildSalesReportMetrics, getSaleNetTotal } from '../assets/js/modules/r
 import { validateBackupObject } from '../assets/js/modules/backup.js';
 import { calculateSaleReturn } from '../assets/js/services/sales-return-math.js';
 import { rankProductSearchResults } from '../assets/js/services/product-search.js';
+import { createServiceOrdersModule } from '../assets/js/modules/service-orders.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const toProjectPath = (relativePath) => path.resolve(projectRoot, relativePath);
@@ -95,6 +96,83 @@ test('POS product search ranks names starting with the query above internal matc
     rankProductSearchResults(products, 'tec').map((product) => product.id),
     ['keyboard']
   );
+});
+
+test('service orders render branch, searchable work orders and live status summaries', () => {
+  const root = {
+    innerHTML: '',
+    querySelector: () => null,
+    querySelectorAll: () => []
+  };
+  const serviceOrders = createServiceOrdersModule({
+    state: {
+      currentUser: { uid: 'tech-1', fullName: 'Técnico', permissions: ['service_orders'] },
+      settings: { serviceOrdersBranch: 'impressoras' },
+      clients: [],
+      serviceOrders: [{
+        id: 'abc12345-resto',
+        customerName: 'Ana Maria',
+        deviceType: 'Impressora',
+        reportedProblem: 'Não imprime',
+        status: 'Pronta',
+        priority: 'Alta',
+        createdAt: new Date('2026-12-15T12:00:00Z'),
+        estimateAmount: 85
+      }]
+    },
+    tabEls: { service_orders: root },
+    refs: {},
+    createDoc: async () => 'new-id',
+    updateByPath: async () => {},
+    formatDateTime: () => '15/12/2026',
+    currency: (value) => `R$ ${Number(value).toFixed(2)}`,
+    toNumber: Number,
+    hasPermission: () => true
+  });
+
+  serviceOrders.render();
+  assert.match(root.innerHTML, /Manutenção de impressoras/);
+  assert.match(root.innerHTML, /OS-ABC12345/);
+  assert.match(root.innerHTML, /Ana Maria/);
+  assert.match(root.innerHTML, /Não imprime/);
+  assert.match(root.innerHTML, /Prontas para retirada/);
+  assert.match(root.innerHTML, /R\$ 85\.00/);
+});
+
+test('service order module activation, permissions, realtime sync and Firestore rules are connected', () => {
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('assets/js/app.js');
+  const settings = readProjectFile('assets/js/modules/settings.js');
+  const users = readProjectFile('assets/js/modules/users.js');
+  const utils = readProjectFile('assets/js/services/utils.js');
+  const db = readProjectFile('assets/js/services/db.js');
+  const backup = readProjectFile('assets/js/modules/backup.js');
+  const excel = readProjectFile('assets/js/modules/excel.js');
+  const rules = readProjectFile('firestore.rules');
+  const worker = readProjectFile('service-worker.js');
+  const module = readProjectFile('assets/js/modules/service-orders.js');
+
+  assert.match(html, /data-tab="service_orders"/);
+  assert.match(html, /id="tab-service-orders"/);
+  assert.match(settings, /name="serviceOrdersEnabled"/);
+  assert.match(settings, /name="serviceOrdersBranch"/);
+  assert.match(settings, /onServiceOrdersSettingsChanged/);
+  assert.match(app, /subscribeCollection\('service_orders'/);
+  assert.match(app, /serviceOrdersEnabled !== true/);
+  assert.match(users, /value: 'service_orders'/);
+  assert.match(utils, /'service_orders'/);
+  assert.match(db, /serviceOrders: collection\(db, "service_orders"\)/);
+  assert.match(backup, /'service_orders'/);
+  assert.match(backup, /service_orders: sanitizeDocs\(state\.serviceOrders\)/);
+  assert.match(excel, /'OrdensServico'/);
+  assert.match(rules, /match \/service_orders\/\{docId\}/);
+  assert.match(rules, /hasArea\("service_orders"\)/);
+  assert.match(rules, /function validServiceOrderData/);
+  assert.match(rules, /allow create: if hasArea\("service_orders"\) && validServiceOrderData/);
+  assert.match(worker, /\.\/assets\/js\/modules\/service-orders\.js/);
+  assert.match(module, /Ordem de servi/);
+  assert.match(module, /reportedProblem/);
+  assert.match(module, /history/);
 });
 
 test('locale-aware money parsing accepts comma, decimal point and grouped Brazilian currency', () => {

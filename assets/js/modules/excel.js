@@ -92,6 +92,28 @@ export function createExcelModule(ctx) {
       Responsavel: item.assignedUserName || ''
     }));
 
+    const serviceOrders = (state.serviceOrders || []).map((item) => ({
+      Ordem: item.orderNumber || `OS-${String(item.id || '').slice(0, 8).toUpperCase()}`,
+      Abertura: toDateTime(item.createdAt),
+      Cliente: item.customerName || '',
+      Telefone: item.customerPhone || '',
+      Ramo: item.branchLabel || item.branch || '',
+      Equipamento: item.deviceType || '',
+      Marca: item.brand || '',
+      Modelo: item.model || '',
+      Serie: item.serialNumber || '',
+      Problema: item.reportedProblem || '',
+      Diagnostico: item.diagnosis || '',
+      Servico: item.servicePerformed || '',
+      Pecas: item.partsUsed || '',
+      Orcamento: Number(item.estimateAmount || 0),
+      ValorFinal: Number(item.finalAmount || 0),
+      Previsao: item.expectedDate || '',
+      Tecnico: item.technicianName || '',
+      Prioridade: item.priority || '',
+      Status: item.status || ''
+    }));
+
     const clients = (state.clients || []).map((item) => ({
       Nome: item.name || '',
       Telefone: item.phone || '',
@@ -158,6 +180,7 @@ export function createExcelModule(ctx) {
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(coupons), 'Cupons');
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(sales), 'Vendas');
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(deliveries), 'Entregas');
+    XLSX.utils.book_append_sheet(workbook, createSheetFromJson(serviceOrders), 'OrdensServico');
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(clients), 'Clientes');
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(accounts), 'ContasReceber');
     XLSX.utils.book_append_sheet(workbook, createSheetFromJson(inventory), 'Estoque');

@@ -33,6 +33,7 @@ export const refs = {
   purchases: collection(db, "purchases"),
   salesReturns: collection(db, "sales_returns"),
   warrantyCases: collection(db, "warranty_cases"),
+  serviceOrders: collection(db, "service_orders"),
   notifications: collection(db,"notifications")
 };
 

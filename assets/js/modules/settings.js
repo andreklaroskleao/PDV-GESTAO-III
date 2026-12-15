@@ -15,6 +15,7 @@ export function createSettingsModule(ctx) {
     auditModule,
     cashierModule,
     navigateTo,
+    onServiceOrdersSettingsChanged,
     backupModule,
     printModule,
     excelModule,
@@ -96,6 +97,58 @@ export function createSettingsModule(ctx) {
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+  }
+
+  async function saveServiceOrdersSettings() {
+    const form = tabEls.settings.querySelector('#service-orders-settings-form');
+    if (!form) return;
+    const enabled = form.elements.serviceOrdersEnabled.checked;
+    const branch = String(form.elements.serviceOrdersBranch.value || 'informatica');
+    const branchCustom = String(form.elements.serviceOrdersBranchCustom.value || '').trim();
+    const allowedBranches = ['informatica', 'celulares', 'impressoras', 'refrigeracao', 'eletrodomesticos', 'automotiva', 'outros'];
+    if (!allowedBranches.includes(branch)) {
+      alert('Selecione um ramo válido para as ordens de serviço.');
+      return;
+    }
+    if (enabled && branch === 'outros' && !branchCustom) {
+      alert('Descreva o ramo de assistência selecionado como "Outro".');
+      form.elements.serviceOrdersBranchCustom.focus();
+      return;
+    }
+
+    const payload = {
+      serviceOrdersEnabled: enabled,
+      serviceOrdersBranch: branch,
+      serviceOrdersBranchCustom: branch === 'outros' ? branchCustom : ''
+    };
+    try {
+      const existing = (await listCollection('settings')).find((item) => item.scope === 'system');
+      if (existing) {
+        await updateByPath('settings', existing.id, payload);
+        state.settings = { ...state.settings, ...payload, id: existing.id, scope: 'system' };
+      } else {
+        const id = await createDoc(refs.settings, { ...state.settings, ...payload, scope: 'system' });
+        state.settings = { ...state.settings, ...payload, id, scope: 'system' };
+      }
+    } catch (error) {
+      alert(error.message || 'Não foi possível salvar a configuração das ordens de serviço.');
+      return;
+    }
+    try {
+      await auditModule?.log?.({
+        module: 'settings',
+        action: 'service_orders_configure',
+        entityType: 'settings',
+        entityId: state.settings.id || '',
+        entityLabel: 'Módulo de ordens de serviço',
+        description: `OS ${enabled ? 'ativada' : 'desativada'} para o ramo ${branch === 'outros' ? branchCustom : branch}.`,
+        metadata: payload
+      });
+    } catch (error) {
+      console.warn('Não foi possível registrar a auditoria da configuração de OS:', error);
+    }
+    onServiceOrdersSettingsChanged?.();
+    showToast(enabled ? 'Módulo de ordens de serviço ativado.' : 'Módulo de ordens de serviço desativado.', 'success');
   }
 
   async function saveSettings() {
@@ -385,6 +438,17 @@ export function createSettingsModule(ctx) {
       busyLabel: 'Salvando...'
     });
 
+    bindSubmitGuard(tabEls.settings.querySelector('#service-orders-settings-form'), saveServiceOrdersSettings, {
+      busyLabel: 'Salvando...'
+    });
+    const serviceOrdersBranch = tabEls.settings.querySelector('#service-orders-branch');
+    const serviceOrdersCustom = tabEls.settings.querySelector('#service-orders-branch-custom-wrap');
+    const updateCustomBranchVisibility = () => {
+      if (serviceOrdersCustom) serviceOrdersCustom.hidden = serviceOrdersBranch?.value !== 'outros';
+    };
+    serviceOrdersBranch?.addEventListener('change', updateCustomBranchVisibility);
+    updateCustomBranchVisibility();
+
     bindSubmitGuard(tabEls.settings.querySelector('#password-form'), savePassword, {
       busyLabel: 'Atualizando...'
     });
@@ -452,11 +516,14 @@ export function createSettingsModule(ctx) {
       ? Math.min(100, Math.max(0, configuredDiscountLimit))
       : 0;
     const cashRegisterCount = Math.max(1, Math.min(10, Number(state.settings?.cashRegisterCount || 1)));
+    const serviceOrdersEnabled = state.settings?.serviceOrdersEnabled === true;
+    const selectedServiceBranch = state.settings?.serviceOrdersBranch || 'informatica';
 
     tabEls.settings.innerHTML = `
       <div class="section-stack">
         <div class="settings-module-nav" role="group" aria-label="Módulos de configurações">
           <button class="btn btn-secondary" type="button" data-settings-section="general">Sistema</button>
+          <button class="btn btn-secondary" type="button" data-settings-section="service_orders">Ramo e módulos</button>
           <button class="btn btn-secondary" type="button" data-settings-section="security">Segurança</button>
           <button class="btn btn-secondary" type="button" data-settings-section="data">Dados e backup</button>
           <button class="btn btn-secondary" type="button" data-settings-section="cash">Caixa e financeiro</button>
@@ -552,6 +619,34 @@ export function createSettingsModule(ctx) {
               <button class="btn btn-primary" type="submit">Salvar configurações</button>
               <button class="btn btn-secondary" type="button" id="thermal-test-print-btn">Teste térmico</button>
             </div>
+          </form>
+        </div>
+
+        <div class="panel" data-settings-panel="service_orders">
+          <div class="section-header">
+            <div><h2>Ramo e ordens de serviço</h2><span class="muted">Configure a especialidade desta instalação e libere uma área própria para a equipe técnica.</span></div>
+          </div>
+          <form id="service-orders-settings-form" class="form-grid mobile-optimized">
+            <label class="service-orders-enable-setting" style="grid-column:1 / -1;">
+              <span><strong>Ativar módulo de ordens de serviço</strong><small class="muted">Ao ativar, a aba aparece para os usuários com permissão de Ordens de serviço.</small></span>
+              <input name="serviceOrdersEnabled" type="checkbox" value="true" ${serviceOrdersEnabled ? 'checked' : ''} />
+            </label>
+            <label>Ramo de atendimento
+              <select id="service-orders-branch" name="serviceOrdersBranch">
+                <option value="informatica" ${selectedServiceBranch === 'informatica' ? 'selected' : ''}>Assistência técnica em computadores e informática</option>
+                <option value="celulares" ${selectedServiceBranch === 'celulares' ? 'selected' : ''}>Manutenção de celulares</option>
+                <option value="impressoras" ${selectedServiceBranch === 'impressoras' ? 'selected' : ''}>Manutenção de impressoras</option>
+                <option value="refrigeracao" ${selectedServiceBranch === 'refrigeracao' ? 'selected' : ''}>Refrigeração e ar-condicionado</option>
+                <option value="eletrodomesticos" ${selectedServiceBranch === 'eletrodomesticos' ? 'selected' : ''}>Eletrodomésticos</option>
+                <option value="automotiva" ${selectedServiceBranch === 'automotiva' ? 'selected' : ''}>Manutenção automotiva</option>
+                <option value="outros" ${selectedServiceBranch === 'outros' ? 'selected' : ''}>Outro ramo</option>
+              </select>
+            </label>
+            <label id="service-orders-branch-custom-wrap" ${selectedServiceBranch === 'outros' ? '' : 'hidden'}>Descreva o ramo
+              <input name="serviceOrdersBranchCustom" value="${escapeHtml(state.settings?.serviceOrdersBranchCustom || '')}" maxlength="100" placeholder="Ex.: manutenção de equipamentos industriais" />
+            </label>
+            <div class="auth-hint" style="grid-column:1 / -1;">As ordens, clientes, equipamentos, orçamentos, técnicos e atualizações são gravados nesta instalação Firebase e sincronizados em tempo real entre os usuários autorizados. Gerencie a permissão na aba Usuários.</div>
+            <div class="form-actions" style="grid-column:1 / -1;"><button class="btn btn-primary" type="submit">Salvar configuração do módulo</button></div>
           </form>
         </div>
 

@@ -3,12 +3,13 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-aut
 import { getFirestore } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 
 export const firebaseConfig = {
-apiKey: "AIzaSyB2p1EEoIqQv1PObCxaXohup4veusFRBwM",
-  authDomain: "gestao-iv.firebaseapp.com",
-  projectId: "gestao-iv",
-  storageBucket: "gestao-iv.firebasestorage.app",
-  messagingSenderId: "964409983695",
-  appId: "1:964409983695:web:51e6ad585198194fda2dba"
+apiKey: "AIzaSyCNnyzZwuBasb_VhUmTXAWMxzOVMlg_LiA",
+  authDomain: "projetos-klar.firebaseapp.com",
+  projectId: "projetos-klar",
+  storageBucket: "projetos-klar.firebasestorage.app",
+  messagingSenderId: "484849594276",
+  appId: "1:484849594276:web:f1e0a47beaba97cfecdb31",
+  measurementId: "G-JEZ2GJKYED"
 };
 
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);

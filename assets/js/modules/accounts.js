@@ -83,6 +83,10 @@ export function createAccountsModule(ctx) {
     };
 
     const createdId = await createDoc(refs.accountsReceivable, data);
+    state.accountsReceivable = [
+      { ...data, id: createdId },
+      ...(state.accountsReceivable || []).filter((item) => item.id !== createdId)
+    ];
 
     await auditModule.log({
       module: 'accounts',
@@ -99,6 +103,7 @@ export function createAccountsModule(ctx) {
     });
 
     showToast('Conta a receber cadastrada com sucesso.', 'success');
+    return createdId;
   }
 
   async function registerPayment(accountId, amount, method, notes = '') {
@@ -137,6 +142,16 @@ export function createAccountsModule(ctx) {
       paymentMethod: method || account.paymentMethod || '',
       payments
     });
+    state.accountsReceivable = (state.accountsReceivable || []).map((item) => item.id === accountId
+      ? {
+        ...item,
+        receivedAmount: updatedReceived,
+        openAmount: updatedOpen,
+        status: updatedOpen <= 0 ? 'Quitado' : 'Em aberto',
+        paymentMethod: method || item.paymentMethod || '',
+        payments
+      }
+      : item);
 
     await auditModule.log({
       module: 'accounts',
@@ -466,6 +481,137 @@ export function createAccountsModule(ctx) {
     `;
   }
 
+
+  function getClientAccounts(client) {
+    const clientId = String(client?.id || '');
+    const clientName = String(client?.name || '').trim().toLocaleLowerCase('pt-BR');
+    return (state.accountsReceivable || [])
+      .filter((item) => {
+        if (item.clientId) return String(item.clientId) === clientId;
+        return String(item.clientName || '').trim().toLocaleLowerCase('pt-BR') === clientName;
+      })
+      .sort((a, b) => {
+        const dateA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : new Date(a.createdAt || 0).getTime();
+        const dateB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : new Date(b.createdAt || 0).getTime();
+        return dateB - dateA;
+      });
+  }
+
+  function openClientAccountsModal(clientId) {
+    const client = (state.clients || []).find((item) => item.id === clientId);
+    if (!client) {
+      showToast('Cliente não encontrado.', 'error');
+      return;
+    }
+    const modalRoot = document.getElementById('modal-root');
+    if (!modalRoot) return;
+
+    const renderModal = () => {
+      const accounts = getClientAccounts(client);
+      modalRoot.innerHTML = `
+        <div class="modal-backdrop" id="client-accounts-modal-backdrop">
+          <div class="modal-card form-modal-card" style="max-width:1040px;">
+            <div class="section-header">
+              <div><h2>Contas de ${escapeHtml(client.name || 'Cliente')}</h2><span class="muted">Lançamentos, recebimentos e histórico deste cliente.</span></div>
+              <button class="btn btn-secondary" id="client-accounts-modal-close" type="button">Fechar</button>
+            </div>
+            <div class="section-stack">
+              <form id="client-account-form" class="form-grid">
+                <label>Cliente<input value="${escapeHtml(client.name || '')}" readonly /></label>
+                <label>Descrição<input name="description" required maxlength="180" /></label>
+                <label>Valor total<input name="totalAmount" type="number" min="0.01" step="0.01" required /></label>
+                <label>Valor recebido inicial<input name="receivedAmount" type="number" min="0" step="0.01" value="0" /></label>
+                <label>Vencimento<input name="dueDate" type="date" /></label>
+                <label>Forma prevista
+                  <select name="paymentMethod">
+                    <option value="Dinheiro">Dinheiro</option><option value="PIX">PIX</option>
+                    <option value="Cartão">Cartão</option><option value="Transferência">Transferência</option><option value="Outro">Outro</option>
+                  </select>
+                </label>
+                <label style="grid-column:1 / -1;">Observações<textarea name="notes"></textarea></label>
+                <div class="form-actions" style="grid-column:1 / -1;"><button class="btn btn-primary" type="submit">Cadastrar conta para este cliente</button></div>
+              </form>
+
+              <div class="table-card">
+                <div class="section-header"><h3>Contas do cliente</h3><span class="muted">${accounts.length} conta(s)</span></div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Descrição</th><th>Total</th><th>Recebido</th><th>Em aberto</th><th>Vencimento</th><th>Status</th><th>Ações</th></tr></thead>
+                    <tbody>
+                      ${accounts.map((item) => `
+                        <tr>
+                          <td>${escapeHtml(item.description || '-')}</td>
+                          <td>${currency(item.totalAmount || 0)}</td>
+                          <td>${currency(item.receivedAmount || 0)}</td>
+                          <td>${currency(item.openAmount || 0)}</td>
+                          <td>${escapeHtml(item.dueDate || '-')}</td>
+                          <td>${escapeHtml(getStatusLabel(item))}</td>
+                          <td><div class="inline-row">
+                            <button class="btn btn-secondary" type="button" data-client-account-history="${escapeHtml(item.id)}">Histórico</button>
+                            ${Number(item.openAmount || 0) > 0 ? `<button class="btn btn-primary" type="button" data-client-account-receive="${escapeHtml(item.id)}">Receber</button>` : ''}
+                          </div></td>
+                        </tr>
+                      `).join('') || '<tr><td colspan="7"><div class="empty-state">Este cliente ainda não possui contas registradas.</div></td></tr>'}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="table-card">
+                <h3>Histórico de recebimentos</h3>
+                <div id="client-account-history-host"><div class="empty-state">Selecione uma conta para visualizar os recebimentos.</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const close = () => { modalRoot.innerHTML = ''; };
+      modalRoot.querySelector('#client-accounts-modal-close')?.addEventListener('click', close);
+      modalRoot.querySelector('#client-accounts-modal-backdrop')?.addEventListener('click', (event) => {
+        if (event.target.id === 'client-accounts-modal-backdrop') close();
+      });
+      modalRoot.querySelector('#client-account-form')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        try {
+          const values = Object.fromEntries(new FormData(form).entries());
+          await createAccount({ ...values, clientId: client.id, clientName: client.name || '' });
+          renderModal();
+        } catch (error) {
+          alert(error.message || 'Não foi possível cadastrar a conta do cliente.');
+          if (submitButton) submitButton.disabled = false;
+        }
+      });
+      modalRoot.querySelectorAll('[data-client-account-history]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const account = (state.accountsReceivable || []).find((item) => item.id === button.dataset.clientAccountHistory);
+          const host = modalRoot.querySelector('#client-account-history-host');
+          if (!host || !account) return;
+          host.innerHTML = `
+            <div class="card">
+              <h4>${escapeHtml(account.description || 'Conta')}</h4>
+              <p><strong>Total:</strong> ${currency(account.totalAmount || 0)}</p>
+              <p><strong>Recebido:</strong> ${currency(account.receivedAmount || 0)}</p>
+              <p><strong>Em aberto:</strong> ${currency(account.openAmount || 0)}</p>
+              <p><strong>Status:</strong> ${escapeHtml(getStatusLabel(account))}</p>
+            </div>
+            ${renderHistoryTable(account)}
+          `;
+        });
+      });
+      modalRoot.querySelectorAll('[data-client-account-receive]').forEach((button) => {
+        button.addEventListener('click', () => {
+          renderPaymentModal(button.dataset.clientAccountReceive, renderModal);
+        });
+      });
+    };
+
+    renderModal();
+  }
+
+
   function render() {
     if (!hasPermission(state.currentUser, 'clients')) {
       tabEls.clients.innerHTML = renderBlocked();
@@ -481,6 +627,7 @@ export function createAccountsModule(ctx) {
     renderEmbedded,
     bindEmbeddedEvents: bindEvents,
     createAccount,
-    registerPayment
+    registerPayment,
+    openClientAccountsModal
   };
 }

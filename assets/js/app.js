@@ -25,6 +25,7 @@ import { createPayablesModule } from './modules/payables.js';
 import { createPurchasesModule } from './modules/purchases.js';
 import { createCashierModule } from './modules/cashier.js';
 import { createAccountsModule } from './modules/accounts.js';
+import { createWarrantiesModule } from './modules/warranties.js';
 import { createNotificationsModule } from './modules/notifications.js';
 
 import {
@@ -78,7 +79,7 @@ const els = {
   pageSubtitle: document.getElementById('page-subtitle'),
   currentUserName: document.getElementById('current-user-name'),
   storeNameSide: document.getElementById('store-name-side'),
-  nav: document.getElementById('main-nav'),
+  nav: document.querySelector('.sidebar'),
   sidebarToggle: document.getElementById('sidebar-toggle'),
   mobileSidebarToggle: document.getElementById('mobile-sidebar-toggle'),
   globalSearchInput: document.getElementById('global-search-input'),
@@ -92,6 +93,7 @@ const tabEls = {
   dashboard: document.getElementById('tab-dashboard'),
   cashier: document.getElementById('tab-cashier'),
   sales: document.getElementById('tab-sales'),
+  warranties: document.getElementById('tab-warranties'),
   coupons: document.getElementById('tab-coupons'),
   products: document.getElementById('tab-products'),
   reports: document.getElementById('tab-reports'),
@@ -339,6 +341,15 @@ const salesModule = createSalesModule({
   auditModule
 });
 
+const warrantiesModule = createWarrantiesModule({
+  state,
+  tabEls,
+  updateByPath,
+  formatDateTime,
+  hasPermission,
+  auditModule
+});
+
 const couponsModule = createCouponsModule({
   state,
   tabEls,
@@ -461,6 +472,7 @@ function activateTab(tab) {
     dashboard: 'Dashboard',
     cashier: 'Caixa',
     sales: 'Vendas',
+    warranties: 'Garantias',
     coupons: 'Cupons',
     products: 'Produtos',
     reports: 'Relatórios',
@@ -532,6 +544,12 @@ function renderSales() {
     : renderBlockedPanel('sales');
 }
 
+function renderWarranties() {
+  hasPermission(state.currentUser, 'warranties')
+    ? warrantiesModule.render()
+    : renderBlockedPanel('warranties');
+}
+
 function renderCoupons() {
   hasPermission(state.currentUser, 'coupons')
     ? couponsModule.render()
@@ -591,6 +609,7 @@ function renderActiveTab() {
     dashboard: renderDashboard,
     cashier: renderCashier,
     sales: renderSales,
+    warranties: renderWarranties,
     coupons: renderCoupons,
     products: renderProducts,
     reports: renderReports,
@@ -609,6 +628,7 @@ function renderApp() {
   renderCashier();
   renderProducts();
   renderSales();
+  renderWarranties();
   renderReports();
   renderDeliveries();
   renderClients();
@@ -758,6 +778,7 @@ function bootstrapData() {
   state.unsubscribe.push(subscribeCollection('warranty_cases', [orderBy('createdAt', 'desc')], (rows) => {
     state.warrantyCases = rows;
     renderSales();
+    renderWarranties();
   }));
 
   if (hasPermission(state.currentUser, 'sales') || hasPermission(state.currentUser, 'coupons')) {

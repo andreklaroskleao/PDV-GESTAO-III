@@ -129,13 +129,13 @@ service cloud.firestore {
     }
 
     match /warranty_cases/{docId} {
-      allow read: if hasArea("sales") || hasArea("clients") || hasArea("dashboard");
+      allow read: if hasArea("warranties") || hasArea("sales") || hasArea("clients") || hasArea("dashboard");
       allow create: if hasArea("sales")
         && request.resource.data.saleId is string
         && request.resource.data.productId is string
         && request.resource.data.issue is string
         && request.resource.data.status == "Aberto";
-      allow update: if isMaster() || (hasArea("sales")
+      allow update: if isMaster() || ((hasArea("sales") || hasArea("warranties"))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           "status", "resolvedAt", "updatedById", "updatedByName", "updatedAt"
         ])

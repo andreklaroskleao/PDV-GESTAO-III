@@ -216,7 +216,7 @@ export function createClientsTabModule(ctx) {
 
     tabEls.clients.querySelectorAll('[data-client-account]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        accountsModule.openClientAccountsModal?.(btn.dataset.clientAccount);
+        accountsModule.openClientAccountsModal(btn.dataset.clientAccount);
       });
     });
 

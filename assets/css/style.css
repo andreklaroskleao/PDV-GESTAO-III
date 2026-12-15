@@ -2853,8 +2853,14 @@ input:focus, select:focus, textarea:focus {
 body.sidebar-collapsed .app-shell { grid-template-columns: 76px minmax(0, 1fr); }
 body.sidebar-collapsed .sidebar { width: 76px; padding-left: 10px; padding-right: 10px; }
 .sidebar {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
   padding: 16px 14px;
   background: linear-gradient(180deg, #0b1424, #101a2a);
+}
+.sidebar-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 body.theme-light .sidebar { background: linear-gradient(180deg, #ffffff, #f4f7fc); }
 .sidebar-top { align-items: center; gap: 10px; }

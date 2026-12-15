@@ -418,3 +418,32 @@ test('client installation files are valid and keep sample configuration out of h
   assert.match(exampleConfig, /PASTE_CUSTOMER_API_KEY/);
   assert.match(exampleConfig, /CUSTOMER_PROJECT_ID/);
 });
+
+test('client account action opens a customer-linked account manager', () => {
+  const clients = readProjectFile('assets/js/modules/clients-tab.js');
+  const accounts = readProjectFile('assets/js/modules/accounts.js');
+
+  assert.match(clients, /accountsModule\.openClientAccountsModal\(btn\.dataset\.clientAccount\)/);
+  assert.match(accounts, /function openClientAccountsModal\(clientId\)/);
+  assert.match(accounts, /clientId: client\.id, clientName: client\.name/);
+});
+
+test('warranties are manageable outside sales while POS can still open tickets', () => {
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('assets/js/app.js');
+  const warrantyModule = readProjectFile('assets/js/modules/warranties.js');
+  const users = readProjectFile('assets/js/modules/users.js');
+  const rules = readProjectFile('firestore.rules');
+  const worker = readProjectFile('service-worker.js');
+  const sales = readProjectFile('assets/js/modules/sales.js');
+
+  assert.match(html, /data-tab="warranties"/);
+  assert.match(html, /id="tab-warranties"/);
+  assert.match(app, /createWarrantiesModule/);
+  assert.match(warrantyModule, /data-warranty-save/);
+  assert.match(users, /value: 'warranties'/);
+  assert.match(rules, /hasArea\("warranties"\)/);
+  assert.match(worker, /\.\/assets\/js\/modules\/warranties\.js/);
+  assert.match(sales, /data-sale-warranty/);
+  assert.match(sales, /renderWarrantyModal\(sale\)/);
+});

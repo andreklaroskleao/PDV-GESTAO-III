@@ -2877,10 +2877,24 @@ body.sidebar-collapsed .brand-copy { display: none; }
   background: linear-gradient(160deg, var(--panel), var(--panel-2));
 }
 
-.nav-list { gap: 5px; }
+.nav-list {
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--primary-rgb), 0.42) transparent;
+}
+.nav-list::-webkit-scrollbar { width: 6px; }
+.nav-list::-webkit-scrollbar-track { background: transparent; }
+.nav-list::-webkit-scrollbar-thumb {
+  background: rgba(var(--primary-rgb), 0.35);
+  border-radius: 999px;
+}
 .nav-item {
-  min-height: 42px;
-  padding: 9px 12px;
+  min-height: 38px;
+  padding: 7px 12px;
   border-radius: 12px;
   font-size: 0.91rem;
 }

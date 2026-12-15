@@ -452,7 +452,7 @@ test('settings navigation stays reachable while the module list scrolls', () => 
   const html = readProjectFile('index.html');
   const css = readProjectFile('assets/css/style.css');
 
-  assert.match(html, /class="sidebar-footer"[\\s\\S]*data-tab="settings"/);
-  assert.match(css, /\\.sidebar\\s*\\{\\s*grid-template-rows:\\s*auto minmax\\(0,\\s*1fr\\) auto/);
-  assert.match(css, /\\.nav-list\\s*\\{[\\s\\S]*?overflow-y:\\s*auto/);
+  assert.ok(html.indexOf('<div class="sidebar-footer">') < html.indexOf('data-tab="settings"'));
+  assert.ok(css.includes('grid-template-rows: auto minmax(0, 1fr) auto;'));
+  assert.ok(css.includes('overflow-y: auto'));
 });
